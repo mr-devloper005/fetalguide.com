@@ -1,9 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { ArrowUpRight, CheckCircle2, Loader2 } from 'lucide-react'
 
 type FormStatus = 'idle' | 'submitting' | 'success' | 'error'
+
+const fieldBase =
+  'w-full rounded-full border border-[var(--editable-border-strong)] bg-[var(--slot4-cream)] px-5 py-3.5 text-[15px] font-medium text-[var(--slot4-ink)] outline-none transition placeholder:text-[var(--slot4-muted-text)] focus:border-[var(--slot4-ink)]'
+
+const areaBase =
+  'w-full rounded-[24px] border border-[var(--editable-border-strong)] bg-[var(--slot4-cream)] px-5 py-4 text-[15px] font-medium text-[var(--slot4-ink)] outline-none transition placeholder:text-[var(--slot4-muted-text)] focus:border-[var(--slot4-ink)]'
 
 export function EditableContactLeadForm() {
   const [status, setStatus] = useState<FormStatus>('idle')
@@ -34,28 +40,32 @@ export function EditableContactLeadForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-6 rounded-sm border border-[var(--editable-border)] bg-[var(--slot4-panel-bg)] p-6 md:p-8">
+    <form onSubmit={handleSubmit} className="grid gap-4">
       <div className="grid gap-4 md:grid-cols-2">
         <Field name="name" label="Full name" placeholder="Your name" required />
-        <Field name="email" type="email" label="Email address" placeholder="you@example.com" required />
+        <Field name="email" type="email" label="Email" placeholder="you@example.com" required />
       </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <Field name="phone" label="Phone number" placeholder="Optional" />
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field name="phone" label="Phone" placeholder="Optional" />
         <Field name="subject" label="Subject" placeholder="How can we help?" />
       </div>
-      <label className="mt-4 grid gap-2 text-sm font-semibold text-[var(--slot4-muted-text)]">
+      <label className="grid gap-2 editable-mono-label text-[var(--slot4-muted-text)]">
         Message
         <textarea
           name="message"
           required
           rows={6}
-          placeholder="Tell us what you need help with..."
-          className="rounded-sm border border-[var(--editable-border)] bg-[var(--slot4-surface-bg)] px-4 py-3 text-base font-medium text-[var(--slot4-page-text)] outline-none transition placeholder:text-[var(--slot4-soft-muted-text)] focus:border-[var(--slot4-accent)]"
+          placeholder="Tell us what you need help with…"
+          className={areaBase}
         />
       </label>
       <input name="company" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
       {message ? (
-        <div className={`mt-5 flex items-start gap-3 rounded-sm px-4 py-3 text-sm font-semibold ${status === 'success' ? 'bg-emerald-950/40 text-emerald-300' : 'bg-red-950/40 text-red-300'}`}>
+        <div
+          className={`flex items-start gap-3 rounded-full px-5 py-3 text-[13px] font-medium ${
+            status === 'success' ? 'bg-[var(--slot4-mint)] text-[var(--slot4-ink)]' : 'bg-[var(--slot4-blossom)] text-[var(--slot4-ink)]'
+          }`}
+        >
           {status === 'success' ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : null}
           <span>{message}</span>
         </div>
@@ -63,26 +73,37 @@ export function EditableContactLeadForm() {
       <button
         type="submit"
         disabled={status === 'submitting'}
-        className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--slot4-accent-fill)] px-6 text-sm font-semibold uppercase tracking-[0.18em] text-[var(--slot4-on-accent)] shadow-[0_8px_24px_rgba(79,70,229,0.28)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
+        className="group inline-flex w-full items-center justify-between gap-2 rounded-full bg-[var(--slot4-ink)] pl-6 pr-1.5 py-1.5 text-[15px] font-medium text-[var(--slot4-cream)] transition hover:bg-[var(--slot4-accent-fill)] hover:text-[var(--slot4-ink)] disabled:cursor-not-allowed disabled:opacity-70"
       >
-        {status === 'submitting' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        Send message
+        <span className="inline-flex items-center gap-2">
+          {status === 'submitting' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          Send message
+        </span>
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--slot4-accent-fill)] text-[var(--slot4-ink)] transition group-hover:bg-[var(--slot4-cream)]">
+          <ArrowUpRight className="h-4 w-4" />
+        </span>
       </button>
     </form>
   )
 }
 
-function Field({ name, label, type = 'text', placeholder, required = false }: { name: string; label: string; type?: string; placeholder?: string; required?: boolean }) {
+function Field({
+  name,
+  label,
+  type = 'text',
+  placeholder,
+  required = false,
+}: {
+  name: string
+  label: string
+  type?: string
+  placeholder?: string
+  required?: boolean
+}) {
   return (
-    <label className="grid gap-2 text-sm font-semibold text-[var(--slot4-muted-text)]">
+    <label className="grid gap-2 editable-mono-label text-[var(--slot4-muted-text)]">
       {label}
-      <input
-        name={name}
-        type={type}
-        required={required}
-        placeholder={placeholder}
-        className="h-12 rounded-sm border border-[var(--editable-border)] bg-[var(--slot4-surface-bg)] px-4 text-base font-medium text-[var(--slot4-page-text)] outline-none transition placeholder:text-[var(--slot4-soft-muted-text)] focus:border-[var(--slot4-accent)]"
-      />
+      <input name={name} type={type} required={required} placeholder={placeholder} className={fieldBase} />
     </label>
   )
 }
