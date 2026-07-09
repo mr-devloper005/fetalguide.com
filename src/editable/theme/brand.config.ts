@@ -5,6 +5,10 @@ import { getProductKind } from '@/design/factory/get-product-kind'
 const { recipe } = getFactoryState()
 const productKind = getProductKind(recipe)
 
+/*
+  Warm cream + pastel palette, keyed off adionn.webflow.io.
+  Primary accent is a warm honey yellow on dark chocolate ink.
+*/
 export const slot4BrandConfig = {
   siteName: siteIdentity.name,
   tagline: siteIdentity.tagline,
@@ -13,7 +17,7 @@ export const slot4BrandConfig = {
   productKind,
   ogImage: siteIdentity.ogImage,
   accents: {
-    primary: '#d32323',
-    surface: '#ffffff',
+    primary: '#ffca38',
+    surface: '#fffaee',
   },
 } as const
