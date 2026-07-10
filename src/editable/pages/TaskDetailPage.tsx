@@ -20,13 +20,31 @@ export const revalidate = 3
 
 const pickRandom = (sizes: string[]) => sizes[Math.floor(Math.random() * sizes.length)]
 
+async function fetchBackendProfileBySlug(slug: string) {
+  if (!slug) return null
+  const siteCode = process.env.NEXT_PUBLIC_SITE_CODE || 'fetalguide'
+  const response = await fetch(
+    `https://masterpanel.seoparadox.com/api/v1/public/${siteCode}/post/${encodeURIComponent(slug)}?task=profile`,
+    { cache: 'no-store', signal: AbortSignal.timeout(5000) }
+  ).catch(() => null)
+  if (!response?.ok) return null
+  const payload = await response.json() as { data?: { post?: SitePost } }
+  return payload.data?.post || null
+}
+
+async function resolveDetailPost(task: TaskKey, slug: string) {
+  const connectedPost = await fetchTaskPostBySlug(task, slug)
+  if (connectedPost || task !== 'profile') return connectedPost
+  return fetchBackendProfileBySlug(slug)
+}
+
 export async function generateEditableDetailMetadata(
   task: TaskKey,
   params: Promise<{ slug?: string; username?: string }>
 ) {
   const resolved = await params
   const slug = resolved.slug || resolved.username || ''
-  const post = await fetchTaskPostBySlug(task, slug)
+  const post = await resolveDetailPost(task, slug)
   return post ? await buildPostMetadata(task, post) : await buildTaskMetadata(task)
 }
 
@@ -39,7 +57,7 @@ export async function EditableTaskDetailRoute({
 }) {
   const resolved = await params
   const slug = resolved.slug || resolved.username || ''
-  const post = await fetchTaskPostBySlug(task, slug)
+  const post = await resolveDetailPost(task, slug)
   if (!post) notFound()
   const related = (await fetchTaskPosts(task, 7)).filter((item) => item.slug !== post.slug).slice(0, 4)
   const comments = task === 'article' ? await fetchArticleComments(post.slug, 50) : []
