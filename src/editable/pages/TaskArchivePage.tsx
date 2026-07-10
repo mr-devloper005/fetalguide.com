@@ -1,17 +1,16 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { ArrowUpRight, ChevronDown, Download, FileText, Globe, MapPin, Phone, Search, UserRound } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Download, FileText, Globe, MapPin, Phone, Search, Star, UserRound } from 'lucide-react'
 import { buildTaskMetadata } from '@/lib/seo'
 import { CATEGORY_OPTIONS, normalizeCategory } from '@/lib/categories'
 import { fetchPaginatedTaskPosts, buildPostUrl } from '@/lib/task-data'
 import { getTaskConfig, type TaskKey } from '@/lib/site-config'
-import type { SiteFeedPagination, SitePost } from '@/lib/site-connector'
+import { fetchSiteFeed, type SiteFeedPagination, type SitePost } from '@/lib/site-connector'
 import { taskPageMetadata } from '@/config/site.content'
 import { taskPageVoices } from '@/editable/content/task-pages.content'
 import { EditableSiteShell } from '@/editable/shell/EditableSiteShell'
 import { getTaskTheme, taskThemeStyle } from '@/editable/theme/task-themes'
 import { EditableReveal } from '@/editable/shell/EditableReveal'
-import { displayTaskLabel, isPublicTask } from '@/editable/content/siteContent'
+import { displayTaskLabel } from '@/editable/content/siteContent'
 import { Ads, getSlotSizes } from '@/lib/ads'
 
 export const revalidate = 3
@@ -69,13 +68,46 @@ const taskGrid: Record<TaskKey, string> = {
   image: 'columns-1 gap-6 [column-fill:_balance] sm:columns-2 xl:columns-3',
   sbm: 'grid gap-6 md:grid-cols-2 xl:grid-cols-3',
   pdf: 'grid gap-6 md:grid-cols-2 xl:grid-cols-3',
-  profile: 'grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4',
+  profile: 'grid gap-7 sm:grid-cols-2 lg:grid-cols-3',
 }
 
 const container = 'mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-10'
 
 const cardBase =
   'group block rounded-[30px] bg-[var(--tk-surface)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_28px_60px_-32px_rgba(49,27,27,0.32)]'
+
+async function fetchProfileGallery(page: number, category: string) {
+  let feed = await fetchSiteFeed<SitePost>(24, {
+    task: 'profile',
+    page,
+    category: category === 'all' ? undefined : category,
+    fresh: true,
+    timeoutMs: 5000,
+  }).catch(() => null)
+
+  if (!feed) {
+    const apiBase = 'https://masterpanel.seoparadox.com'
+    const siteCode = process.env.NEXT_PUBLIC_SITE_CODE || 'fetalguide'
+    const params = new URLSearchParams({ limit: '24', task: 'profile', page: String(page) })
+    if (category !== 'all') params.set('category', category)
+    const response = await fetch(
+      `${apiBase.replace(/\/$/, '')}/api/v1/public/${siteCode}/feed?${params.toString()}`,
+      { cache: 'no-store', signal: AbortSignal.timeout(5000) }
+    ).catch(() => null)
+    if (response?.ok) {
+      const payload = await response.json() as { data?: { posts?: SitePost[]; pagination?: SiteFeedPagination } }
+      feed = payload.data
+        ? {
+            site: { id: '', code: siteCode, name: siteCode },
+            posts: payload.data.posts || [],
+            pagination: payload.data.pagination,
+          }
+        : null
+    }
+  }
+
+  return { posts: feed?.posts || [], pagination: feed?.pagination }
+}
 
 export async function EditableTaskArchiveRoute({
   task,
@@ -86,14 +118,21 @@ export async function EditableTaskArchiveRoute({
   searchParams?: Promise<{ category?: string; page?: string }>
   basePath?: string
 }) {
-  // Non-public task archives (profile) never render — detail pages stay
-  // reachable by direct URL, but the archive is not part of public discovery.
-  if (!isPublicTask(task)) notFound()
   const resolved = (await searchParams) || {}
   const page = Math.max(1, Math.floor(Number(resolved.page) || 1))
   const category = resolved.category ? normalizeCategory(resolved.category) : 'all'
   const taskConfig = getTaskConfig(task)
-  const { posts, pagination } = await fetchPaginatedTaskPosts(task, { page, limit: 24, category })
+  const profileGallery = task === 'profile' ? await fetchProfileGallery(page, category) : null
+  const result = task === 'profile' ? null : await fetchPaginatedTaskPosts(task, { page, limit: 24, category })
+  const posts = profileGallery?.posts || result?.posts || []
+  const pagination = profileGallery?.pagination || result?.pagination || {
+        page,
+        limit: 24,
+        total: posts.length,
+        totalPages: 1,
+        hasPrevPage: false,
+        hasNextPage: false,
+      }
   return (
     <TaskArchiveView
       task={task}
@@ -123,7 +162,8 @@ export function TaskArchiveView({
   const page = pagination.page || 1
   const displayPlural = displayTaskLabel(task, 'plural')
   const displaySingular = displayTaskLabel(task, 'singular')
-  const categoryLabel = category === 'all' ? 'All categories' : CATEGORY_OPTIONS.find((item) => item.slug === category)?.name || category
+  const filterCategories = CATEGORY_OPTIONS
+  const categoryLabel = category === 'all' ? 'All categories' : filterCategories.find((item) => item.slug === category)?.name || category
 
   // Ad slot per contract: profile → in-feed; article → header.
   const adSlot: 'in-feed' | 'header' = task === 'profile' ? 'in-feed' : 'header'
@@ -181,7 +221,7 @@ export function TaskArchiveView({
                     aria-label={voice?.filterLabel || 'Filter category'}
                   >
                     <option value="all">All categories</option>
-                    {CATEGORY_OPTIONS.map((item) => (
+                    {filterCategories.map((item) => (
                       <option key={item.slug} value={item.slug}>
                         {item.name}
                       </option>
@@ -406,18 +446,27 @@ function PdfArchiveCard({ post, href }: { post: SitePost; href: string }) {
 
 function ProfileArchiveCard({ post, href }: { post: SitePost; href: string }) {
   const avatar = getImages(post)[0]
-  const role = getField(post, ['role', 'designation', 'company', 'location'])
+  const rating = getField(post, ['rating', 'averageRating', 'average_rating'])
+  const reviewCount = getField(post, ['reviewCount', 'reviewsCount', 'review_count', 'reviews'])
   return (
-    <Link href={href} className={`${cardBase} flex flex-col items-center p-8 text-center`}>
-      <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-[var(--tk-raised)]">
-        {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-12 w-12 text-[var(--tk-muted)]" />}
+    <Link
+      href={href}
+      className="group flex min-h-[292px] flex-col items-center rounded-[24px] border border-[var(--editable-border)] bg-white p-7 text-center transition duration-300 hover:-translate-y-1 hover:border-[var(--tk-accent)] hover:shadow-[0_18px_40px_-24px_rgba(49,27,27,0.3)]"
+    >
+      <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-[var(--tk-line)] bg-[var(--tk-raised)]">
+        {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-10 w-10 text-[var(--tk-muted)]" />}
       </div>
-      <h2 className="editable-display mt-6 text-[20px] font-medium tracking-[-0.01em] text-[var(--tk-text)]">{post.title}</h2>
-      {role ? <p className="mt-2 editable-mono-label text-[var(--tk-muted)]">{role}</p> : null}
-      <p className="mt-4 line-clamp-3 text-[14px] leading-[1.55] text-[var(--tk-muted)]">{getSummary(post)}</p>
-      <span className="mt-6 inline-flex items-center gap-2 text-[13px] font-medium text-[var(--tk-text)]">
-        View contributor <ArrowUpRight className="h-3.5 w-3.5" />
-      </span>
+      <h2 className="editable-display mt-5 text-[20px] font-semibold tracking-[-0.02em] text-[var(--tk-text)]">{post.title}</h2>
+      {rating ? <div className="mt-2.5 flex items-center justify-center gap-2">
+        <span className="inline-flex items-center gap-[3px]" aria-label={`${rating} out of 5 stars`}>
+          {Array.from({ length: 5 }).map((_, index) => (
+            <Star key={index} className="h-4 w-4 fill-[var(--tk-accent)] text-[var(--tk-accent)]" />
+          ))}
+        </span>
+        <span className="text-[14px] font-semibold text-[var(--tk-text)]">{rating}</span>
+        {reviewCount ? <span className="text-[14px] text-[var(--tk-muted)]">({reviewCount})</span> : null}
+      </div> : null}
+      <p className="mt-3 line-clamp-2 text-[14px] leading-6 text-[var(--tk-muted)]">{getSummary(post)}</p>
     </Link>
   )
 }
